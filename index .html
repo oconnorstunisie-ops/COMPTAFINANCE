@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Suivi Finances</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mu:#6b6a64;--bd:#e3e1d9;--ac:#0f6b4f;--rec:#0f6b4f;--dep:#c0392b}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--card:#222220;--tx:#f0efe9;--mu:#a09f97;--bd:#363532;--ac:#3fbf93;--rec:#3fbf93;--dep:#ef7a6c}}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;padding:12px;max-width:760px}
+h1{font-size:19px;margin:6px 0 2px}.sub{color:var(--mu);font-size:13px;margin-bottom:10px;display:flex;justify-content:space-between;gap:8px}
+.tabs{display:flex;gap:6px;margin:10px 0}.tabs button{flex:1;padding:9px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px}
+.kpi small{color:var(--mu);display:block}.kpi b{font-size:17px}
+label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}
+input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.go{width:100%;margin-top:12px;padding:11px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;font-weight:600}
+.it{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}.it:last-child{border:0}
+.it small{color:var(--mu);display:block}.pos{color:var(--rec)}.neg{color:var(--dep)}
+.x,.ed,.lk,.lo{background:none;border:0;color:var(--mu);font:inherit;font-size:16px;cursor:pointer}.lk{font-size:13px;color:var(--ac);padding:0;text-decoration:underline}.lo{font-size:13px;text-decoration:underline}
+.bar{height:8px;background:var(--ac);border-radius:4px}.hide{display:none}.msg{color:var(--mu);text-align:center;padding:14px}.sc{overflow-x:auto}
+#login{max-width:360px;margin:60px auto}
+#lang{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:10px;display:flex;gap:6px;z-index:9}#lang button{border:2px solid transparent;background:none;padding:0;border-radius:4px;cursor:pointer;opacity:.45;line-height:0}#lang button.on{opacity:1;border-color:var(--ac)}body{padding-top:44px}
+</style></head><body>
+<div id="lang">
+<button id="l-fr" title="Français"><svg viewBox="0 0 3 2" width="30" height="20"><rect width="1" height="2" fill="#0055A4"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#EF4135"/></svg></button>
+<button id="l-en" title="English"><svg viewBox="0 0 60 40" width="30" height="20"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0L60 40M60 0L0 40" stroke="#C8102E" stroke-width="3"/><path d="M30 0v40M0 20h60" stroke="#fff" stroke-width="13"/><path d="M30 0v40M0 20h60" stroke="#C8102E" stroke-width="8"/></svg></button>
+</div>
+
+<!-- ====== CONFIGURATION : collez vos valeurs Supabase (Project Settings > API) ====== -->
+<script>
+const SUPABASE_URL = "https://aiarrimfxssectqfptbt.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFpYXJyaW1meHNzZWN0cWZwdGJ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzOTI5NzAsImV4cCI6MjExMTk2ODk3MH0.OqwcRrIKgM4RjWTQ5874U2b3lzW7lH0Hf8_XJ62H7Uw";
+</script>
+
+<div id="login" class="card hide">
+<h1>Suivi Finances</h1><div class="sub">Connexion</div>
+<label>E-mail</label><input id="em" type="email" autocomplete="username">
+<label>Mot de passe</label><input id="pw" type="password" autocomplete="current-password">
+<button class="go" id="lg">Se connecter</button><div class="msg" id="lm"></div>
+</div>
+
+<div id="app" class="hide">
+<h1>Suivi Recettes · Dépenses · Banque</h1>
+<div class="sub"><span id="role"></span><button class="lo" id="out">Déconnexion</button></div>
+<div class="tabs"><button data-t="stats" class="on">Statistiques</button><button data-t="jour">Journal</button><button data-t="saisie" id="tsaisie" class="hide">Saisie</button></div>
+
+<section id="stats">
+<div class="row" style="margin-bottom:8px"><select id="per"></select><select id="typef"><option value="all">Tout</option><option value="recette">Recettes</option><option value="depense">Dépenses</option><option value="banque">Banque</option></select></div>
+<div class="kpis" id="kpis"></div>
+<div class="card" style="margin-top:10px"><b>Évolution mensuelle</b><div class="sc" id="chart"></div></div>
+<div class="card"><b>Dépenses par catégorie</b><div id="cats"></div></div>
+<div class="card"><b>Recettes par catégorie</b><div id="cats2"></div></div>
+</section>
+
+<section id="jour" class="hide"><div class="card" id="list"></div></section>
+
+<section id="saisie" class="hide"><div class="card">
+<label>Type</label><select id="f-type"><option value="recette">Recette</option><option value="depense">Dépense</option><option value="banque">Mouvement banque</option></select>
+<div class="row"><div><label>Date</label><input type="date" id="f-date"></div><div><label>Montant (TND)</label><input type="number" id="f-mt" step="0.001" inputmode="decimal"></div></div>
+<div id="bk" class="hide"><label>Sens</label><select id="f-sens"><option value="1">Crédit (entrée)</option><option value="-1">Débit (sortie)</option></select></div>
+<label>Catégorie</label><input id="f-cat" list="cl" placeholder="Ex: Ventes bar, Fournisseurs, Salaires…">
+<datalist id="cl"><option>Ventes salle</option><option>Ventes bar</option><option>Fournisseurs</option><option>Salaires</option><option>Loyer</option><option>STEG/SONEDE</option><option>Charges sociales</option><option>Impôts</option><option>Versement</option><option>Retrait</option><option>Autre</option></datalist>
+<label>Note</label><input id="f-note" placeholder="Optionnel">
+<div id="dp" class="hide"><label>Payé par</label><select id="f-src"><option value="caisse">Caisse (retrait sur recette)</option><option value="banque">Banque</option></select></div>
+<label>Bon / Facture (photo ou PDF)</label><input type="file" id="f-file" accept="image/*,application/pdf">
+<button class="go" id="add">Envoyer aux owners</button>
+<button class="go" id="cor" style="background:var(--card);color:var(--tx);border:1px solid var(--bd)">Corriger (effacer la saisie)</button><div class="msg" id="fm"></div>
+<button class="go" id="rst" style="background:var(--dep)">Effacer les données de test</button>
+</div></section>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const START='2027-01-01';
+let lang=(()=>{try{return localStorage.getItem('lang')}catch(e){return null}})()==='en'?'en':'fr';
+const fmt=n=>new Intl.NumberFormat(lang==='en'?'en-GB':'fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3}).format(n)+' TND';
+const MN=()=>lang==='en'?['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']:['Janv','Févr','Mars','Avr','Mai','Juin','Juil','Août','Sept','Oct','Nov','Déc'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let sb,E=[],canEmit=false,uid=null;
+let roleKey='';
+const EN={"Suivi Finances": "Finance Tracker", "Connexion": "Sign in", "E-mail": "Email", "Mot de passe": "Password", "Se connecter": "Sign in", "Suivi Recettes · Dépenses · Banque": "Revenue · Expenses · Bank Tracking", "Déconnexion": "Sign out", "Statistiques": "Statistics", "Journal": "Ledger", "Saisie": "Entry", "Toute période": "All periods", "Tout": "All", "Recettes": "Revenue", "Dépenses": "Expenses", "Banque": "Bank", "Évolution mensuelle": "Monthly trend", "Dépenses par catégorie": "Expenses by category", "Recettes par catégorie": "Revenue by category", "Type": "Type", "Recette": "Revenue", "Dépense": "Expense", "Mouvement banque": "Bank movement", "Date": "Date", "Montant (TND)": "Amount (TND)", "Sens": "Direction", "Crédit (entrée)": "Credit (in)", "Débit (sortie)": "Debit (out)", "Catégorie": "Category", "Note": "Note", "Payé par": "Paid by", "Caisse (retrait sur recette)": "Cash register (withdrawn from takings)", "Bon / Facture (photo ou PDF)": "Receipt / Invoice (photo or PDF)", "Envoyer aux owners": "Send to owners", "Effacer les données de test": "Delete test data", "Résultat": "Net result", "Solde banque (cumulé)": "Bank balance (cumulative)", "Marge": "Margin", "Mouvement banque (période)": "Bank movement (period)", "Dépenses payées caisse (période)": "Expenses paid from cash (period)", "Solde caisse (recettes − retraits, cumulé)": "Cash balance (revenue − withdrawals, cumulative)", "Aucune donnée": "No data", "Aucune écriture": "No entries", "📎 Pièce": "📎 Receipt", "Modifier le montant": "Edit amount", "Supprimer": "Delete", "Optionnel": "Optional", "Ex: Ventes bar, Fournisseurs, Salaires…": "e.g. Bar sales, Suppliers, Salaries…", "Pièce indisponible": "Receipt unavailable", "Suppression refusée": "Deletion refused", "Supprimer cette écriture ?": "Delete this entry?", "Nouveau montant (TND)": "New amount (TND)", "Modification refusée": "Edit refused", "Date et montant requis": "Date and amount required", "Date minimale : 01/01/2027": "Earliest date: 01/01/2027", "Téléversement…": "Uploading…", "Échec du téléversement de la pièce": "Receipt upload failed", "Envoi refusé (droits émetteur requis)": "Refused (sender rights required)", "Envoyé ✓": "Sent ✓", "Effacer définitivement TOUTES les écritures": "Permanently delete ALL entries", "Tapez EFFACER pour confirmer": "Type DELETE to confirm", "Effacement refusé": "Deletion refused", "Données effacées ✓": "Data deleted ✓", "Aucun rôle attribué à ce compte": "No role assigned to this account", "Rôle : Émetteur": "Role: Sender", "Rôle : Récepteur (owner)": "Role: Receiver (owner)", "Données indisponibles": "Data unavailable", "Connexion…": "Signing in…", "E-mail ou mot de passe incorrect": "Incorrect email or password", "Corriger (effacer la saisie)": "Correct (clear entry)", "Enregistrez d'abord le montant (bouton Envoyer) ou cliquez sur Corriger pour l'effacer": "Save the amount first (Send button) or click Correct to clear it", "Année": "Year", "modifié": "edited", "avant": "was", "Caisse": "Cash"};
+const T=s=>lang==='en'&&EN[s]||s;
+function refreshRole(){$('#role').textContent=roleKey?T(roleKey):''}
+function applyLang(){
+ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;
+ while((n=w.nextNode())){const p=n.parentElement;if(!p||p.closest('script,style,#role,#fm,#lm'))continue;
+  const raw=n.nodeValue,tr=raw.trim();if(!tr)continue;
+  if(n._fr===undefined)n._fr=tr;
+  const out=lang==='en'?(EN[n._fr]||n._fr):n._fr;
+  if(out!==tr)n.nodeValue=raw.replace(tr,()=>out)}
+ ['placeholder','title'].forEach(a=>document.querySelectorAll('['+a+']').forEach(el=>{const k='_'+a;if(el[k]===undefined)el[k]=el.getAttribute(a);el.setAttribute(a,lang==='en'?(EN[el[k]]||el[k]):el[k])}))}
+function render(){render0();applyLang()}
+function setLang(l){lang=l;try{localStorage.setItem('lang',l)}catch(e){}document.documentElement.lang=l;$('#l-fr').classList.toggle('on',l==='fr');$('#l-en').classList.toggle('on',l==='en');refreshRole();render()}
+$('#l-fr').onclick=()=>setLang('fr');$('#l-en').onclick=()=>setLang('en');
+const amt=e=>e.type==='banque'?e.mt*(e.sens||1):e.mt;
+const sum=a=>a.reduce((s,e)=>s+e.mt,0);
+
+function tab(t){['stats','jour','saisie'].forEach(x=>$('#'+x).classList.toggle('hide',x!==t));document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+let prevType='recette';
+function resetForm(){['f-mt','f-cat','f-note','f-file'].forEach(i=>$('#'+i).value='');$('#f-sens').value='1';$('#f-src').value='caisse';$('#fm').textContent=''}
+function typeUI(){const t=$('#f-type').value;$('#bk').classList.toggle('hide',t!=='banque');$('#dp').classList.toggle('hide',t!=='depense')}
+$('#f-type').onchange=()=>{if($('#f-mt').value!==''){alert(T("Enregistrez d'abord le montant (bouton Envoyer) ou cliquez sur Corriger pour l'effacer"));$('#f-type').value=prevType;return}prevType=$('#f-type').value;resetForm();typeUI()};
+$('#cor').onclick=resetForm;
+$('#f-date').min=START;{const t=new Date().toISOString().slice(0,10);$('#f-date').value=t<START?START:t}
+$('#per').onchange=$('#typef').onchange=render;
+
+function periods(){const a=[...new Set(E.map(e=>e.date.slice(0,7)))].sort().reverse(),y=[...new Set(a.map(x=>x.slice(0,4)))];
+ let h='<option value="all">Toute période</option>';y.forEach(v=>h+=`<option value="${v}">${T('Année')} ${v}</option>`);a.forEach(v=>h+=`<option value="${v}">${MN()[+v.slice(5)-1]} ${v.slice(0,4)}</option>`);
+ const cur=$('#per').value;$('#per').innerHTML=h;if([...$('#per').options].some(o=>o.value===cur))$('#per').value=cur}
+function group(arr,k){const m={};arr.forEach(e=>m[k(e)]=(m[k(e)]||0)+e.mt);return Object.entries(m).sort((a,b)=>b[1]-a[1])}
+function bars(el,data,col){const mx=Math.max(1,...data.map(d=>d[1]));el.innerHTML=data.length?data.map(([k,v])=>`<div class="it" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(k)}</span><span>${fmt(v)}</span></div><div class="bar" style="width:${v/mx*100}%;background:${col}"></div></div>`).join(''):'<div class="msg">Aucune donnée</div>'}
+
+function render0(){
+ periods();
+ const p=$('#per').value,tf=$('#typef').value;
+ const P=E.filter(e=>p==='all'||e.date.startsWith(p)),F=P.filter(e=>tf==='all'||e.type===tf);
+ const rec=sum(F.filter(e=>e.type==='recette')),dep=sum(F.filter(e=>e.type==='depense'));
+ const bk=E.filter(e=>e.type==='banque').reduce((s,e)=>s+amt(e),0),bkp=F.filter(e=>e.type==='banque').reduce((s,e)=>s+amt(e),0);
+ const cais=sum(F.filter(e=>e.type==='depense'&&e.src==='caisse')),caisT=sum(E.filter(e=>e.type==='recette'))-sum(E.filter(e=>e.type==='depense'&&e.src==='caisse'));
+ $('#kpis').innerHTML=`<div class="kpi"><small>Recettes</small><b class="pos">${fmt(rec)}</b></div><div class="kpi"><small>Dépenses</small><b class="neg">${fmt(dep)}</b></div><div class="kpi"><small>Résultat</small><b class="${rec-dep>=0?'pos':'neg'}">${fmt(rec-dep)}</b></div><div class="kpi"><small>Solde banque (cumulé)</small><b>${fmt(bk)}</b></div><div class="kpi"><small>Marge</small><b>${rec?((rec-dep)/rec*100).toFixed(1)+' %':'—'}</b></div><div class="kpi"><small>Mouvement banque (période)</small><b>${fmt(bkp)}</b></div><div class="kpi"><small>Dépenses payées caisse (période)</small><b class="neg">${fmt(cais)}</b></div><div class="kpi"><small>Solde caisse (recettes − retraits, cumulé)</small><b>${fmt(caisT)}</b></div>`;
+ const ms={};P.forEach(e=>{const k=e.date.slice(0,7);ms[k]=ms[k]||{r:0,d:0};if(e.type==='recette')ms[k].r+=e.mt;if(e.type==='depense')ms[k].d+=e.mt});
+ const ks=Object.keys(ms).sort().slice(-12);
+ if(!ks.length)$('#chart').innerHTML='<div class="msg">Aucune donnée</div>';else{
+  const mx=Math.max(1,...ks.flatMap(k=>[ms[k].r,ms[k].d])),w=Math.max(320,ks.length*54),h=170;
+  let s=`<svg width="${w}" height="${h+24}" viewBox="0 0 ${w} ${h+24}">`;
+  ks.forEach((k,i)=>{const x=i*54+8,rh=ms[k].r/mx*h,dh=ms[k].d/mx*h;s+=`<rect x="${x}" y="${h-rh}" width="18" height="${rh}" rx="3" fill="var(--rec)"/><rect x="${x+20}" y="${h-dh}" width="18" height="${dh}" rx="3" fill="var(--dep)"/><text x="${x+19}" y="${h+16}" font-size="11" text-anchor="middle" fill="var(--mu)">${MN()[+k.slice(5)-1]}</text>`});
+  $('#chart').innerHTML=s+'</svg><div style="font-size:12px;color:var(--mu)"><span class="pos">■</span> Recettes &nbsp;<span class="neg">■</span> Dépenses</div>'}
+ bars($('#cats'),group(P.filter(e=>e.type==='depense'),e=>e.cat||'Autre'),'var(--dep)');
+ bars($('#cats2'),group(P.filter(e=>e.type==='recette'),e=>e.cat||'Autre'),'var(--rec)');
+ const L=[...F].sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts).slice(0,200);
+ $('#list').innerHTML=L.length?L.map(e=>{const a=amt(e),c=e.type==='recette'||(e.type==='banque'&&a>0)?'pos':'neg';
+  return `<div class="it"><div><b>${esc(e.cat||'Autre')}</b> <small style="display:inline">· ${T({recette:'Recette',depense:'Dépense',banque:'Banque'}[e.type])}</small><small>${e.date}${e.src==='caisse'?' · '+T('Caisse'):''}${e.edited?' · '+T('modifié')+' ('+T('avant')+' : '+fmt(e.prev)+')':''}${e.note?' · '+esc(e.note):''}${e.pj?' · <button class="lk" data-pj="'+esc(e.pj)+'">📎 Pièce</button>':''}</small></div><div><b class="${c}">${a>0?'+':'−'}${fmt(Math.abs(a))}</b>${canEmit?`<button class="ed" data-id="${e.id}" title="Modifier le montant">✎</button><button class="x" data-id="${e.id}" title="Supprimer">✕</button>`:''}</div></div>`}).join(''):'<div class="msg">Aucune écriture</div>';
+ document.querySelectorAll('.lk').forEach(b=>b.onclick=async()=>{const w=window.open('','_blank');const {data,error}=await sb.storage.from('fin-pieces').createSignedUrl(b.dataset.pj,3600);if(error){w&&w.close();alert(T('Pièce indisponible'));return}w.location=data.signedUrl});
+ document.querySelectorAll('.x').forEach(b=>b.onclick=async()=>{const e=E.find(x=>x.id===b.dataset.id);if(!e||!confirm(T('Supprimer cette écriture ?')))return;
+  const {error}=await sb.from('fin_entries').delete().eq('id',e.id);if(error){alert(T('Suppression refusée'));return}
+  if(e.pj)await sb.storage.from('fin-pieces').remove([e.pj]);load()});
+ document.querySelectorAll('.ed').forEach(b=>b.onclick=async()=>{const e=E.find(x=>x.id===b.dataset.id);if(!e)return;
+  const v=parseFloat(String(prompt(T('Nouveau montant (TND)'),e.mt)||'').replace(',','.'));if(!(v>0)||v===e.mt)return;
+  const {error}=await sb.from('fin_entries').update({mt:Math.round(v*1000)/1000,prev:e.edited?e.prev:e.mt,edited_at:new Date().toISOString()}).eq('id',e.id);
+  if(error)alert(T('Modification refusée'));else load()});
+}
+
+async function load(){
+ const {data,error}=await sb.from('fin_entries').select('*').order('date',{ascending:false}).limit(5000);
+ if(error){$('#role').textContent='Erreur : '+error.message;return}
+ E=data.map(r=>({id:r.id,type:r.type,date:r.date,mt:Number(r.mt),cat:r.cat,note:r.note,sens:r.sens,src:r.src,pj:r.pj_path,prev:r.prev!=null?Number(r.prev):null,edited:r.edited_at,ts:Date.parse(r.created_at)||0}));
+ render();
+}
+
+async function addEntry(){
+ const mt=parseFloat($('#f-mt').value),d=$('#f-date').value,t=$('#f-type').value;
+ if(!(mt>0)||!d){$('#fm').textContent=T('Date et montant requis');return}
+ if(d<START){$('#fm').textContent=T('Date minimale : 01/01/2027');return}
+ const o={type:t,date:d,mt:Math.round(mt*1000)/1000,cat:$('#f-cat').value.trim()||'Autre',note:$('#f-note').value.trim()};
+ if(t==='banque')o.sens=+$('#f-sens').value;
+ if(t==='depense')o.src=$('#f-src').value;
+ const fl=$('#f-file').files[0];
+ if(fl){$('#fm').textContent=T('Téléversement…');const path=uid+'/'+Date.now()+'-'+fl.name.replace(/[^\w.\-]/g,'_');
+  const {error}=await sb.storage.from('fin-pieces').upload(path,fl);if(error){$('#fm').textContent=T('Échec du téléversement de la pièce');return}o.pj_path=path}
+ const {error}=await sb.from('fin_entries').insert(o);
+ if(error){$('#fm').textContent=T('Envoi refusé (droits émetteur requis)');return}
+ resetForm();$('#fm').textContent=T('Envoyé ✓');load();
+}
+let busy=false;$('#add').onclick=async()=>{if(busy)return;busy=true;try{await addEntry()}finally{busy=false}};
+
+$('#rst').onclick=async()=>{if(!E.length){alert(T('Aucune donnée'));return}
+ if(!confirm(T('Effacer définitivement TOUTES les écritures')+' ('+E.length+') ?'))return;
+ if(prompt(T('Tapez EFFACER pour confirmer'))!==(lang==='en'?'DELETE':'EFFACER'))return;
+ const files=E.filter(e=>e.pj).map(e=>e.pj);
+ const {error}=await sb.from('fin_entries').delete().not('id','is',null);
+ if(error){$('#fm').textContent=T('Effacement refusé');return}
+ if(files.length)await sb.storage.from('fin-pieces').remove(files);
+ $('#fm').textContent=T('Données effacées ✓');load();
+};
+
+async function start(session){
+ $('#login').classList.add('hide');$('#app').classList.remove('hide');
+ uid=session.user.id;
+ const {data,error:re}=await sb.from('fin_roles').select('role').eq('user_id',uid).maybeSingle();
+ if(re){$('#role').textContent='Erreur : '+re.message;return}
+ if(!data){roleKey='Aucun rôle attribué à ce compte';refreshRole();return}
+ canEmit=data.role==='emetteur';
+ roleKey=canEmit?'Rôle : Émetteur':'Rôle : Récepteur (owner)';refreshRole();
+ $('#tsaisie').classList.toggle('hide',!canEmit);
+ await load();
+ sb.channel('fin_entries').on('postgres_changes',{event:'*',schema:'public',table:'fin_entries'},load).subscribe();
+}
+$('#lg').onclick=async()=>{$('#lm').textContent=T('Connexion…');
+ const {data,error}=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value});
+ if(error){$('#lm').textContent=T('E-mail ou mot de passe incorrect');return}start(data.session)};
+$('#out').onclick=async()=>{await sb.auth.signOut();location.reload()};
+
+(async()=>{
+ setLang(lang);
+ if(SUPABASE_URL.includes('VOTRE-PROJET')){document.body.innerHTML='<div class="msg">Configurez SUPABASE_URL et SUPABASE_ANON_KEY en haut de index.html</div>';return}
+ sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+ const {data:{session}}=await sb.auth.getSession();
+ if(session)start(session);else $('#login').classList.remove('hide');
+})();
+</script></body></html>
